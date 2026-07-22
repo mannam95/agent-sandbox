@@ -1,0 +1,50 @@
+# Base compose: config/session mounts only — NO project folders here.
+# Project folders go into docker-compose.override.yml (gitignored, personal);
+# copy docker-compose.override.example.yml to get started.
+#
+# Run through make (it injects SANDBOX_USER/UID/GID from the host user).
+
+services:
+  claude:
+    build:
+      context: .
+      dockerfile: Dockerfile.claude
+      args:
+        SANDBOX_USER: ${SANDBOX_USER:?run via make}
+        SANDBOX_UID: ${SANDBOX_UID:?run via make}
+        SANDBOX_GID: ${SANDBOX_GID:?run via make}
+    image: agent-sandbox-claude
+    container_name: agent-sandbox-claude
+    hostname: claude-sandbox
+    init: true
+    tty: true
+    stdin_open: true
+    volumes:
+      # sessions, skills, settings — read-write so sessions persist
+      - ${HOME}/.claude:${HOME}/.claude
+      # auth/onboarding state lives in this separate file, not in .claude/
+      - ${HOME}/.claude.json:${HOME}/.claude.json
+      # commit identity only — read-only; no ~/.ssh or gh config mounted,
+      # so the container physically cannot push (pushes happen on the host)
+      - ${HOME}/.gitconfig:${HOME}/.gitconfig:ro
+      # openspec store registry (paths inside match the host, so it just works)
+      - ${HOME}/.config/openspec:${HOME}/.config/openspec
+
+  codex:
+    build:
+      context: .
+      dockerfile: Dockerfile.codex
+      args:
+        SANDBOX_USER: ${SANDBOX_USER:?run via make}
+        SANDBOX_UID: ${SANDBOX_UID:?run via make}
+        SANDBOX_GID: ${SANDBOX_GID:?run via make}
+    image: agent-sandbox-codex
+    container_name: agent-sandbox-codex
+    hostname: codex-sandbox
+    init: true
+    tty: true
+    stdin_open: true
+    volumes:
+      - ${HOME}/.codex:${HOME}/.codex
+      - ${HOME}/.gitconfig:${HOME}/.gitconfig:ro
+      - ${HOME}/.config/openspec:${HOME}/.config/openspec

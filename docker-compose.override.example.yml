@@ -1,0 +1,18 @@
+# Copy to docker-compose.override.yml (gitignored) and list ONLY the project
+# folders this sandbox may touch — the mounts ARE the blast radius.
+#
+# IMPORTANT: mount at the SAME absolute path as on the host. Claude keys
+# sessions by absolute project path, so a mismatched container path would
+# split your session history between host and container.
+
+services:
+  claude:
+    volumes:
+      - ${HOME}/Documents/git/my-project:${HOME}/Documents/git/my-project
+      # - ${HOME}/Documents/git/another-repo:${HOME}/Documents/git/another-repo
+      # or, accepting the bigger blast radius, everything:
+      # - ${HOME}/Documents/git:${HOME}/Documents/git
+
+  codex:
+    volumes:
+      - ${HOME}/Documents/git/my-project:${HOME}/Documents/git/my-project
