@@ -1,0 +1,58 @@
+# agent-sandbox
+
+Isolated Docker containers for running AI coding agents (Claude Code, Codex) in
+**dangerous / YOLO mode** without babysitting them — the agent gets real freedom
+inside the container, the host machine stays safe.
+
+## What it guarantees — and what it doesn't
+
+**Protected:** the host OS, dotfiles, credentials, and everything you did *not*
+mount. The container has no `~/.ssh`, no `gh` config, no `docker.sock` — it
+**physically cannot push to git, reach GitHub as you, or touch the host Docker
+daemon**. Pushes, PRs, and final testing happen on the host, by you.
+
+**Not protected:** whatever you mount. The project folders you list in
+`docker-compose.override.yml` are writable by design — the mounts ARE the blast
+radius. Mount only what the task needs.
+
+## How it works
+
+- One Dockerfile per agent (`Dockerfile.claude`, `Dockerfile.codex`): the agent
+  CLI + git, make, python3/pip (requests, pyyaml, pytest), ripgrep, jq, openspec.
+- The image creates a user matching your host UID/GID/username (injected by
+  `make`, never committed), so file ownership is correct and the container home
+  path **mirrors the host home**.
+- Path mirroring matters: Claude keys sessions by absolute project path. Because
+  mounts use identical paths inside and out, sessions started in the sandbox are
+  visible on the host and vice versa — resume anywhere.
+- Config mounts (base compose): `~/.claude/` (sessions/skills/settings),
+  `~/.claude.json` (auth state — separate file!), `~/.codex/`, `~/.gitconfig`
+  (read-only, commit identity only), `~/.config/openspec` (store registry).
+- Project mounts: your own `docker-compose.override.yml` (gitignored) — see the
+  example file. Compose merges it automatically.
+
+## Quickstart
+
+```bash
+cp docker-compose.override.example.yml docker-compose.override.yml
+# edit it: list the project folders the agent may touch
+
+make claude-build     # or codex-build
+make claude-shell     # starts the container and drops you into bash
+
+# inside the container:
+claude --dangerously-skip-permissions
+```
+
+`make help` lists all targets — a `claude-*` and a `codex-*` section
+(`-build`, `-build-clean`, `-shell`, `-up`, `-down`) plus common `status`,
+`down`, and `nuke` (project-scoped full cleanup).
+
+## Notes
+
+- Run app stacks (docker compose of the actual projects) on the **host** — the
+  sandbox has no Docker on purpose. Sandbox = writing code; host = running it.
+- `make claude-build-clean` / `codex-build-clean` picks up new agent CLI
+  versions (they're baked into the image, not mounted).
+- Codex auth lives in `~/.codex` (mounted); Claude login persists via
+  `~/.claude.json` + `~/.claude` — you log in once, on either side.
