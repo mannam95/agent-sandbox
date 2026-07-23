@@ -21,6 +21,14 @@ RUN userdel -r node 2>/dev/null || true \
     && groupadd -g ${SANDBOX_GID} ${SANDBOX_USER} 2>/dev/null || true \
     && useradd -m -u ${SANDBOX_UID} -g ${SANDBOX_GID} -s /bin/bash ${SANDBOX_USER}
 
+# The mounted host ~/.claude can carry agent plugins whose hooks call
+# ~/.local/share/GitKrakenCLI/gk after tool use. That binary only exists on
+# the host — stub it so the hooks are silent no-ops in the sandbox.
+RUN mkdir -p /home/${SANDBOX_USER}/.local/share/GitKrakenCLI \
+    && printf '#!/bin/sh\nexit 0\n' > /home/${SANDBOX_USER}/.local/share/GitKrakenCLI/gk \
+    && chmod +x /home/${SANDBOX_USER}/.local/share/GitKrakenCLI/gk \
+    && chown -R ${SANDBOX_UID}:${SANDBOX_GID} /home/${SANDBOX_USER}/.local
+
 USER ${SANDBOX_USER}
 WORKDIR /home/${SANDBOX_USER}
 
