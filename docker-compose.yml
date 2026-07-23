@@ -19,6 +19,10 @@ services:
     init: true
     tty: true
     stdin_open: true
+    environment:
+      # docker exec doesn't inherit the host terminal's color capability
+      COLORTERM: truecolor
+      TERM: ${TERM:-xterm-256color}
     volumes:
       # sessions, skills, settings — read-write so sessions persist
       - ${HOME}/.claude:${HOME}/.claude
@@ -44,6 +48,9 @@ services:
     init: true
     tty: true
     stdin_open: true
+    environment:
+      COLORTERM: truecolor
+      TERM: ${TERM:-xterm-256color}
     volumes:
       - ${HOME}/.codex:${HOME}/.codex
       - ${HOME}/.gitconfig:${HOME}/.gitconfig:ro
