@@ -8,7 +8,8 @@ services:
   claude:
     build:
       context: .
-      dockerfile: Dockerfile.claude
+      dockerfile: Dockerfile
+      target: claude
       args:
         SANDBOX_USER: ${SANDBOX_USER:?run via make}
         SANDBOX_UID: ${SANDBOX_UID:?run via make}
@@ -37,7 +38,8 @@ services:
   codex:
     build:
       context: .
-      dockerfile: Dockerfile.codex
+      dockerfile: Dockerfile
+      target: codex
       args:
         SANDBOX_USER: ${SANDBOX_USER:?run via make}
         SANDBOX_UID: ${SANDBOX_UID:?run via make}

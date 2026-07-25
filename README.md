@@ -19,8 +19,10 @@ radius. Mount only what the task needs.
 
 ## How it works
 
-- One Dockerfile per agent (`Dockerfile.claude`, `Dockerfile.codex`): the agent
-  CLI + git, make, python3/pip (requests, pyyaml, pytest), ripgrep, jq, openspec.
+- One multi-stage `Dockerfile`, shared `base` stage + thin `claude`/`codex`
+  leaf stages (only the agent CLI differs) — git, make, python3/pip (requests,
+  pyyaml, pytest), Go + golangci-lint/gosec/swag, gcc, chromium, ripgrep, jq,
+  openspec all live once in `base`. Compose picks the stage via `target:`.
 - The image creates a user matching your host UID/GID/username (injected by
   `make`, never committed), so file ownership is correct and the container home
   path **mirrors the host home**.
