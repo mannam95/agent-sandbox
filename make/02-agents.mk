@@ -21,7 +21,7 @@ claude-up codex-up: %-up: ensure-mounts
 
 claude-shell codex-shell: %-shell: %-up
 	@printf "$(DIM)dangerous mode inside:$(RESET) $(CYAN)claude --dangerously-skip-permissions$(RESET) $(DIM)·$(RESET) $(CYAN)codex --dangerously-bypass-approvals-and-sandbox$(RESET)\n"
-	@$(COMPOSE) exec $* bash
+	@$(COMPOSE) exec $* bash || true
 
 claude-down codex-down: %-down:
 	@$(COMPOSE) rm -sf $*

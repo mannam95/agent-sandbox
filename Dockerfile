@@ -53,6 +53,15 @@ RUN mkdir -p /home/${SANDBOX_USER}/.local/share/GitKrakenCLI \
     && chmod +x /home/${SANDBOX_USER}/.local/share/GitKrakenCLI/gk \
     && chown -R ${SANDBOX_UID}:${SANDBOX_GID} /home/${SANDBOX_USER}/.local
 
+# Pre-create ~/.config owned by the sandbox user. Compose bind-mounts
+# ~/.config/openspec — if ~/.config didn't already exist, Docker would
+# auto-create it root-owned, and Chromium (chromedp) can't create its own
+# ~/.config/chromium user-data-dir under a root-owned parent. That silently
+# breaks its crashpad handler ("--database is required") and it dies with
+# SIGTRAP instead of a clean error.
+RUN mkdir -p /home/${SANDBOX_USER}/.config \
+    && chown ${SANDBOX_UID}:${SANDBOX_GID} /home/${SANDBOX_USER}/.config
+
 # Optional read-only GitHub access: rewrites ssh/git remotes to https so git
 # goes through github-credential-helper.sh instead of ssh. No ~/.ssh is
 # mounted, so this is the only path the container has to GitHub at all, and
