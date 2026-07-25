@@ -29,6 +29,24 @@ RUN mkdir -p /home/${SANDBOX_USER}/.local/share/GitKrakenCLI \
     && chmod +x /home/${SANDBOX_USER}/.local/share/GitKrakenCLI/gk \
     && chown -R ${SANDBOX_UID}:${SANDBOX_GID} /home/${SANDBOX_USER}/.local
 
+# Optional read-only GitHub access: rewrites ssh/git remotes to https so git
+# goes through github-credential-helper.sh instead of ssh. No ~/.ssh is
+# mounted, so this is the only path the container has to GitHub at all, and
+# it can never push — GitHub itself rejects writes from a read-only token.
+# The helper picks a token per org/owner out of $GITHUB_TOKENS (fine-grained
+# PATs are scoped to one owner at a time) — see docker-compose.override.example.yml.
+COPY github-credential-helper.sh /usr/local/bin/github-credential-helper
+RUN chmod +x /usr/local/bin/github-credential-helper \
+    && cat <<'EOF' >> /etc/gitconfig
+[credential "https://github.com"]
+	helper =
+	helper = /usr/local/bin/github-credential-helper
+	useHttpPath = true
+[url "https://github.com/"]
+	insteadOf = git@github.com:
+	insteadOf = ssh://git@github.com/
+EOF
+
 USER ${SANDBOX_USER}
 WORKDIR /home/${SANDBOX_USER}
 

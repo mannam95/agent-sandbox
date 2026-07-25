@@ -8,8 +8,10 @@ inside the container, the host machine stays safe.
 
 **Protected:** the host OS, dotfiles, credentials, and everything you did *not*
 mount. The container has no `~/.ssh`, no `gh` config, no `docker.sock` — it
-**physically cannot push to git, reach GitHub as you, or touch the host Docker
-daemon**. Pushes, PRs, and final testing happen on the host, by you.
+**physically cannot push to git or touch the host Docker daemon**. Pushes,
+PRs, and final testing happen on the host, by you. Optional tokens (see below)
+grant read-only GitHub access — fetch/pull/clone only, scoped so GitHub itself
+rejects any push attempt with that credential.
 
 **Not protected:** whatever you mount. The project folders you list in
 `docker-compose.override.yml` are writable by design — the mounts ARE the blast
@@ -30,12 +32,20 @@ radius. Mount only what the task needs.
   (read-only, commit identity only), `~/.config/openspec` (store registry).
 - Project mounts: your own `docker-compose.override.yml` (gitignored) — see the
   example file. Compose merges it automatically.
+- Optional GitHub read access: set `GITHUB_TOKENS` (or `GITHUB_TOKEN` for a
+  single account/org) in that same `docker-compose.override.yml` — see the
+  commented example — to fine-grained PATs scoped to Contents: Read-only.
+  `github-credential-helper.sh` rewrites `git@github.com:`/`ssh://` remotes
+  to https and picks the right token per org/owner (a fine-grained PAT only
+  covers one owner at a time); no token means no GitHub access at all, same
+  as before this existed.
 
 ## Quickstart
 
 ```bash
 cp docker-compose.override.example.yml docker-compose.override.yml
 # edit it: list the project folders the agent may touch
+# optionally: uncomment GITHUB_TOKENS and set fine-grained PATs (Contents: Read-only)
 
 make claude-build     # or codex-build
 make claude-shell     # starts the container and drops you into bash

@@ -7,6 +7,14 @@
 
 services:
   claude:
+    # environment:
+    #   # optional: read-only GitHub access, fine-grained PATs (Contents:
+    #   # Read-only), no push-capable ~/.ssh ever mounted. One PAT only
+    #   # covers one owner (your account or a single org), so for several
+    #   # orgs map each owner to its own token:
+    #   GITHUB_TOKENS: '{"your-username":"github_pat_xxxxxxxxxxxx","your-org":"github_pat_yyyyyyyyyyyy"}'
+    #   # or, for just one account/org:
+    #   # GITHUB_TOKEN: github_pat_xxxxxxxxxxxx
     volumes:
       - ${HOME}/Documents/git/my-project:${HOME}/Documents/git/my-project
       # - ${HOME}/Documents/git/another-repo:${HOME}/Documents/git/another-repo
@@ -14,5 +22,7 @@ services:
       # - ${HOME}/Documents/git:${HOME}/Documents/git
 
   codex:
+    # environment:
+    #   GITHUB_TOKENS: '{"your-username":"github_pat_xxxxxxxxxxxx","your-org":"github_pat_yyyyyyyyyyyy"}'
     volumes:
       - ${HOME}/Documents/git/my-project:${HOME}/Documents/git/my-project
