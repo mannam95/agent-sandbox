@@ -33,9 +33,14 @@ RUN curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-${TARGETARCH}.tar.gz" -o
     && rm /tmp/go.tar.gz
 ENV GOPATH=/go
 ENV PATH="/usr/local/go/bin:/go/bin:${PATH}"
+# These installs run as root, so /go ends up root-owned. Hand it to the
+# sandbox user afterwards — otherwise `go build`/`go test`/`go mod download`
+# for the user's own projects can read the tools here but can't write their
+# own module cache under $GOPATH/pkg/mod, and fail with permission denied.
 RUN curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/master/install.sh | sh -s -- -b /go/bin v2.3.1 \
     && go install github.com/securego/gosec/v2/cmd/gosec@latest \
-    && go install github.com/swaggo/swag/cmd/swag@latest
+    && go install github.com/swaggo/swag/cmd/swag@latest \
+    && chown -R ${SANDBOX_UID}:${SANDBOX_GID} /go
 
 # Replace the base image's uid-1000 "node" user with one matching the host
 # user, so files created in mounted folders keep host ownership and the
