@@ -13,7 +13,7 @@ ARG TARGETARCH
 ARG GO_VERSION=1.26.5
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    git make curl ca-certificates ripgrep jq less procps nano \
+    git make curl ca-certificates gnupg unzip ripgrep jq less procps nano \
     python3 python3-pip python3-venv \
     build-essential chromium \
     && rm -rf /var/lib/apt/lists/*
@@ -41,6 +41,40 @@ RUN curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/master/i
     && go install github.com/securego/gosec/v2/cmd/gosec@latest \
     && go install github.com/swaggo/swag/cmd/swag@latest \
     && chown -R ${SANDBOX_UID}:${SANDBOX_GID} /go
+
+# AWS CLI v2. Its release tarball uses x86_64/aarch64, not Docker's
+# amd64/arm64 — translate TARGETARCH rather than hardcoding one arch.
+# Download + extracted installer are removed in this same layer: deleting
+# them in a later RUN wouldn't shrink the image, since layers are immutable.
+RUN case ${TARGETARCH} in \
+      amd64) AWS_ARCH=x86_64 ;; \
+      arm64) AWS_ARCH=aarch64 ;; \
+    esac \
+    && curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-${AWS_ARCH}.zip" -o /tmp/awscliv2.zip \
+    && unzip -q /tmp/awscliv2.zip -d /tmp \
+    && /tmp/aws/install \
+    && rm -rf /tmp/awscliv2.zip /tmp/aws
+
+# kubectl — single static binary, no package manager needed.
+RUN curl -fsSL -o /tmp/kubectl "https://dl.k8s.io/release/$(curl -fsSL https://dl.k8s.io/release/stable.txt)/bin/linux/${TARGETARCH}/kubectl" \
+    && install -o root -g root -m 0755 /tmp/kubectl /usr/local/bin/kubectl \
+    && rm /tmp/kubectl
+
+# Helm's official installer script already cleans up its own temp files.
+RUN curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+
+# Azure CLI + Terraform both distribute via apt repos that have to be
+# registered before their packages are visible, so both repo keys go in
+# first, then ONE apt-get update/install covers both — avoids paying for a
+# second full package-index re-download just to add the other tool.
+RUN mkdir -p /etc/apt/keyrings \
+    && curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor -o /etc/apt/keyrings/microsoft.gpg \
+    && echo "deb [arch=${TARGETARCH} signed-by=/etc/apt/keyrings/microsoft.gpg] https://packages.microsoft.com/repos/azure-cli/ $(grep -oP '(?<=VERSION_CODENAME=).*' /etc/os-release) main" > /etc/apt/sources.list.d/azure-cli.list \
+    && curl -fsSL https://apt.releases.hashicorp.com/gpg | gpg --dearmor -o /etc/apt/keyrings/hashicorp.gpg \
+    && echo "deb [arch=${TARGETARCH} signed-by=/etc/apt/keyrings/hashicorp.gpg] https://apt.releases.hashicorp.com $(grep -oP '(?<=VERSION_CODENAME=).*' /etc/os-release) main" > /etc/apt/sources.list.d/hashicorp.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends azure-cli terraform \
+    && rm -rf /var/lib/apt/lists/*
 
 # Replace the base image's uid-1000 "node" user with one matching the host
 # user, so files created in mounted folders keep host ownership and the
