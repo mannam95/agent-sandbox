@@ -10,7 +10,31 @@ ARG SANDBOX_USER
 ARG SANDBOX_UID
 ARG SANDBOX_GID
 ARG TARGETARCH
+
+# Every version below is pinned to what's actually running (checked against
+# the host machine at the time these were added), not "latest" — floating
+# installs meant two rebuilds on two different days could silently pull in
+# different versions, so a routine rebuild could start behaving differently
+# with no corresponding Dockerfile change. Bump these deliberately.
 ARG GO_VERSION=1.26.5
+ARG OPENSPEC_VERSION=1.6.0
+ARG PNPM_VERSION=10.15.1
+ARG CLAUDE_CODE_VERSION=2.1.212
+ARG CODEX_VERSION=0.145.0
+ARG GOLANGCI_LINT_VERSION=v2.3.1
+ARG GOSEC_VERSION=v2.22.8
+ARG SWAG_VERSION=v1.16.4
+ARG KUBECTL_VERSION=v1.36.2
+ARG HELM_VERSION=v4.2.3
+ARG TERRAFORM_VERSION=1.15.8-1
+# Azure's apt repo suffixes packages per distro codename (~bookworm here,
+# not the ~noble you'd see checking this on an Ubuntu host) — same version,
+# different packaging revision for this container's actual distro.
+ARG AZURE_CLI_VERSION=2.88.0-1~bookworm
+ARG AWS_CLI_VERSION=2.33.16
+ARG PIP_REQUESTS_VERSION=2.31.0
+ARG PIP_PYYAML_VERSION=6.0.1
+ARG PIP_PYTEST_VERSION=9.1.1
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     git make curl ca-certificates gnupg unzip ripgrep jq less procps nano \
@@ -18,9 +42,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential chromium \
     && rm -rf /var/lib/apt/lists/*
 
-RUN npm install -g @fission-ai/openspec pnpm@10.15.1
+RUN npm install -g @fission-ai/openspec@${OPENSPEC_VERSION} pnpm@${PNPM_VERSION}
 
-RUN pip3 install --break-system-packages --no-cache-dir requests pyyaml pytest
+RUN pip3 install --break-system-packages --no-cache-dir \
+    requests==${PIP_REQUESTS_VERSION} pyyaml==${PIP_PYYAML_VERSION} pytest==${PIP_PYTEST_VERSION}
 
 # Go toolchain + the tools built on top of it (golangci-lint, gosec, swag),
 # installed system-wide under /usr/local/go and /go so every sandbox user can
@@ -37,9 +62,9 @@ ENV PATH="/usr/local/go/bin:/go/bin:${PATH}"
 # sandbox user afterwards — otherwise `go build`/`go test`/`go mod download`
 # for the user's own projects can read the tools here but can't write their
 # own module cache under $GOPATH/pkg/mod, and fail with permission denied.
-RUN curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/master/install.sh | sh -s -- -b /go/bin v2.3.1 \
-    && go install github.com/securego/gosec/v2/cmd/gosec@latest \
-    && go install github.com/swaggo/swag/cmd/swag@latest \
+RUN curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/master/install.sh | sh -s -- -b /go/bin ${GOLANGCI_LINT_VERSION} \
+    && go install github.com/securego/gosec/v2/cmd/gosec@${GOSEC_VERSION} \
+    && go install github.com/swaggo/swag/cmd/swag@${SWAG_VERSION} \
     && chown -R ${SANDBOX_UID}:${SANDBOX_GID} /go
 
 # AWS CLI v2. Its release tarball uses x86_64/aarch64, not Docker's
@@ -50,18 +75,19 @@ RUN case ${TARGETARCH} in \
       amd64) AWS_ARCH=x86_64 ;; \
       arm64) AWS_ARCH=aarch64 ;; \
     esac \
-    && curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-${AWS_ARCH}.zip" -o /tmp/awscliv2.zip \
+    && curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-${AWS_ARCH}-${AWS_CLI_VERSION}.zip" -o /tmp/awscliv2.zip \
     && unzip -q /tmp/awscliv2.zip -d /tmp \
     && /tmp/aws/install \
     && rm -rf /tmp/awscliv2.zip /tmp/aws
 
 # kubectl — single static binary, no package manager needed.
-RUN curl -fsSL -o /tmp/kubectl "https://dl.k8s.io/release/$(curl -fsSL https://dl.k8s.io/release/stable.txt)/bin/linux/${TARGETARCH}/kubectl" \
+RUN curl -fsSL -o /tmp/kubectl "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${TARGETARCH}/kubectl" \
     && install -o root -g root -m 0755 /tmp/kubectl /usr/local/bin/kubectl \
     && rm /tmp/kubectl
 
 # Helm's official installer script already cleans up its own temp files.
-RUN curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+# DESIRED_VERSION is the script's own documented pin mechanism.
+RUN curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | DESIRED_VERSION=${HELM_VERSION} bash
 
 # Azure CLI + Terraform both distribute via apt repos that have to be
 # registered before their packages are visible, so both repo keys go in
@@ -73,7 +99,8 @@ RUN mkdir -p /etc/apt/keyrings \
     && curl -fsSL https://apt.releases.hashicorp.com/gpg | gpg --dearmor -o /etc/apt/keyrings/hashicorp.gpg \
     && echo "deb [arch=${TARGETARCH} signed-by=/etc/apt/keyrings/hashicorp.gpg] https://apt.releases.hashicorp.com $(grep -oP '(?<=VERSION_CODENAME=).*' /etc/os-release) main" > /etc/apt/sources.list.d/hashicorp.list \
     && apt-get update \
-    && apt-get install -y --no-install-recommends azure-cli terraform \
+    && apt-get install -y --no-install-recommends \
+       azure-cli=${AZURE_CLI_VERSION} terraform=${TERRAFORM_VERSION} \
     && rm -rf /var/lib/apt/lists/*
 
 # Replace the base image's uid-1000 "node" user with one matching the host
@@ -124,11 +151,11 @@ WORKDIR /home/${SANDBOX_USER}
 # ---- agent-specific leaf stages: only the CLI itself differs ----
 
 FROM base AS claude
-RUN npm install -g @anthropic-ai/claude-code
+RUN npm install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}
 USER ${SANDBOX_USER}
 CMD ["sleep", "infinity"]
 
 FROM base AS codex
-RUN npm install -g @openai/codex
+RUN npm install -g @openai/codex@${CODEX_VERSION}
 USER ${SANDBOX_USER}
 CMD ["sleep", "infinity"]
