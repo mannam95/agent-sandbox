@@ -18,7 +18,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential chromium \
     && rm -rf /var/lib/apt/lists/*
 
-RUN npm install -g @fission-ai/openspec
+RUN npm install -g @fission-ai/openspec pnpm@10.15.1
 
 RUN pip3 install --break-system-packages --no-cache-dir requests pyyaml pytest
 
