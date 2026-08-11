@@ -20,6 +20,12 @@ services:
     init: true
     tty: true
     stdin_open: true
+    # capped at 60% of this host's 16 cores / 42GB — cpus throttles (soft),
+    # mem_limit OOM-kills on breach (hard), pids_limit guards against a
+    # runaway process tree or fork bomb from whatever the agent runs.
+    cpus: "9.6"
+    mem_limit: "25g"
+    pids_limit: 2048
     environment:
       # docker exec doesn't inherit the host terminal's color capability
       COLORTERM: truecolor
@@ -50,6 +56,9 @@ services:
     init: true
     tty: true
     stdin_open: true
+    cpus: "9.6"
+    mem_limit: "25g"
+    pids_limit: 2048
     environment:
       COLORTERM: truecolor
       TERM: ${TERM:-xterm-256color}
