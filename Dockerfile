@@ -35,6 +35,10 @@ ARG AWS_CLI_VERSION=2.33.16
 ARG PIP_REQUESTS_VERSION=2.31.0
 ARG PIP_PYYAML_VERSION=6.0.1
 ARG PIP_PYTEST_VERSION=9.1.1
+# Different Atlas CLI versions can write incompatible atlas.sum formats,
+# so this should track whatever version the project you're migrating
+# actually uses, not just whatever's newest.
+ARG ATLAS_VERSION=v0.31.0
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     git make curl ca-certificates gnupg unzip ripgrep jq less procps nano \
@@ -62,10 +66,45 @@ ENV PATH="/usr/local/go/bin:/go/bin:${PATH}"
 # sandbox user afterwards — otherwise `go build`/`go test`/`go mod download`
 # for the user's own projects can read the tools here but can't write their
 # own module cache under $GOPATH/pkg/mod, and fail with permission denied.
-RUN curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/master/install.sh | sh -s -- -b /go/bin ${GOLANGCI_LINT_VERSION} \
-    && go install github.com/securego/gosec/v2/cmd/gosec@${GOSEC_VERSION} \
-    && go install github.com/swaggo/swag/cmd/swag@${SWAG_VERSION} \
-    && chown -R ${SANDBOX_UID}:${SANDBOX_GID} /go
+#
+# Each install verifies its module against sum.golang.org, an external
+# service that's occasionally flaky mid-handshake (TLS timeouts, reset
+# connections) independent of anything in this Dockerfile. Split into
+# separate layers with their own backoff: a transient failure only costs a
+# retry of that one tool — Docker's build cache keeps whichever tools
+# already succeeded, so a plain re-run of `make claude-build` resumes
+# exactly where it left off, on top of the in-layer retries below.
+#
+# Download-then-run rather than `curl | sh`: /bin/sh here is dash, which
+# has no pipefail, so a curl failure mid-pipe (e.g. connection reset) sends
+# `sh` an empty script that trivially "succeeds" — masking the real
+# failure and breaking the retry loop after one dead attempt.
+RUN ok=0; for delay in 0 5 15; do \
+      sleep $delay; \
+      if curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/master/install.sh -o /tmp/install-golangci-lint.sh \
+         && sh /tmp/install-golangci-lint.sh -b /go/bin ${GOLANGCI_LINT_VERSION}; then \
+        ok=1; break; \
+      fi; \
+      echo "golangci-lint install failed, retrying..."; \
+    done; \
+    rm -f /tmp/install-golangci-lint.sh; \
+    [ "$ok" = 1 ] && test -x /go/bin/golangci-lint
+
+RUN ok=0; for delay in 0 5 15; do \
+      sleep $delay; \
+      go install github.com/securego/gosec/v2/cmd/gosec@${GOSEC_VERSION} \
+        && { ok=1; break; }; \
+      echo "gosec install failed, retrying..."; \
+    done; [ "$ok" = 1 ] && test -x /go/bin/gosec
+
+RUN ok=0; for delay in 0 5 15; do \
+      sleep $delay; \
+      go install github.com/swaggo/swag/cmd/swag@${SWAG_VERSION} \
+        && { ok=1; break; }; \
+      echo "swag install failed, retrying..."; \
+    done; [ "$ok" = 1 ] && test -x /go/bin/swag
+
+RUN chown -R ${SANDBOX_UID}:${SANDBOX_GID} /go
 
 # AWS CLI v2. Its release tarball uses x86_64/aarch64, not Docker's
 # amd64/arm64 — translate TARGETARCH rather than hardcoding one arch.
@@ -85,9 +124,27 @@ RUN curl -fsSL -o /tmp/kubectl "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin
     && install -o root -g root -m 0755 /tmp/kubectl /usr/local/bin/kubectl \
     && rm /tmp/kubectl
 
+# Atlas CLI (database migrations) — single static binary from Ariga's own
+# release server, no package manager or go install involved.
+RUN curl -fsSL -o /tmp/atlas "https://release.ariga.io/atlas/atlas-linux-${TARGETARCH}-${ATLAS_VERSION}" \
+    && install -o root -g root -m 0755 /tmp/atlas /usr/local/bin/atlas \
+    && rm /tmp/atlas
+
 # Helm's official installer script already cleans up its own temp files.
-# DESIRED_VERSION is the script's own documented pin mechanism.
-RUN curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | DESIRED_VERSION=${HELM_VERSION} bash
+# DESIRED_VERSION is the script's own documented pin mechanism. Downloaded
+# to a file first rather than `curl | bash` — same reasoning as the
+# golangci-lint install above (a masked curl failure would otherwise look
+# like success), plus a retry loop and an explicit post-install check.
+RUN ok=0; for delay in 0 5 15; do \
+      sleep $delay; \
+      if curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 -o /tmp/get-helm-3.sh \
+         && DESIRED_VERSION=${HELM_VERSION} bash /tmp/get-helm-3.sh; then \
+        ok=1; break; \
+      fi; \
+      echo "helm install failed, retrying..."; \
+    done; \
+    rm -f /tmp/get-helm-3.sh; \
+    [ "$ok" = 1 ] && test -x /usr/local/bin/helm
 
 # Azure CLI + Terraform both distribute via apt repos that have to be
 # registered before their packages are visible, so both repo keys go in
