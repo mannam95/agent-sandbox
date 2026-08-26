@@ -40,6 +40,7 @@ services:
       - ${HOME}/.gitconfig:${HOME}/.gitconfig:ro
       # openspec store registry (paths inside match the host, so it just works)
       - ${HOME}/.config/openspec:${HOME}/.config/openspec
+      - ${HOME}/.codex:${HOME}/.codex
 
   codex:
     build:
