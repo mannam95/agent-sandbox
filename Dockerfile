@@ -19,7 +19,7 @@ ARG TARGETARCH
 ARG GO_VERSION=1.26.5
 ARG OPENSPEC_VERSION=1.6.0
 ARG PNPM_VERSION=10.15.1
-ARG CLAUDE_CODE_VERSION=2.1.231
+ARG CLAUDE_CODE_VERSION=2.1.267
 ARG CODEX_VERSION=0.145.0
 ARG GOLANGCI_LINT_VERSION=v2.3.1
 ARG GOSEC_VERSION=v2.22.8
@@ -120,7 +120,9 @@ RUN case ${TARGETARCH} in \
     && rm -rf /tmp/awscliv2.zip /tmp/aws
 
 # kubectl — single static binary, no package manager needed.
-RUN curl -fsSL -o /tmp/kubectl "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${TARGETARCH}/kubectl" \
+RUN curl --http1.1 --retry 5 --retry-delay 5 --retry-all-errors \
+    -fsSL -o /tmp/kubectl \
+    "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${TARGETARCH}/kubectl" \
     && install -o root -g root -m 0755 /tmp/kubectl /usr/local/bin/kubectl \
     && rm /tmp/kubectl
 
