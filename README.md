@@ -21,8 +21,10 @@ radius. Mount only what the task needs.
 
 - One multi-stage `Dockerfile`, shared `base` stage + thin `claude`/`codex`
   leaf stages (only the agent CLI differs) — git, make, python3/pip (requests,
-  pyyaml, pytest), Go + golangci-lint/gosec/swag, gcc, chromium, ripgrep, jq,
-  openspec, AWS CLI, Azure CLI, kubectl, Helm, Terraform all live once in
+  pyyaml, pytest, pymupdf, pypdf, reportlab, pillow, faster-whisper + a
+  baked-in "small" model for audio/video transcription), ffmpeg,
+  Go + golangci-lint/gosec/swag, gcc, chromium, ripgrep, jq, openspec,
+  AWS CLI, Azure CLI, kubectl, Helm, Terraform, Atlas all live once in
   `base`. Compose picks the stage via `target:`.
 - The image creates a user matching your host UID/GID/username (injected by
   `make`, never committed), so file ownership is correct and the container home
@@ -32,7 +34,8 @@ radius. Mount only what the task needs.
   visible on the host and vice versa — resume anywhere.
 - Config mounts (base compose): `~/.claude/` (sessions/skills/settings),
   `~/.claude.json` (auth state — separate file!), `~/.codex/`, `~/.gitconfig`
-  (read-only, commit identity only), `~/.config/openspec` (store registry).
+  (read-only, commit identity only), `~/.config/openspec` (CLI settings) and
+  `~/.local/share/openspec` (the actual store registry).
 - Project mounts: your own `docker-compose.override.yml` (gitignored) — see the
   example file. Compose merges it automatically.
 - Optional GitHub read access: set `GITHUB_TOKENS` (or `GITHUB_TOKEN` for a

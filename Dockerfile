@@ -19,8 +19,8 @@ ARG TARGETARCH
 ARG GO_VERSION=1.26.5
 ARG OPENSPEC_VERSION=1.6.0
 ARG PNPM_VERSION=10.15.1
-ARG CLAUDE_CODE_VERSION=2.1.267
-ARG CODEX_VERSION=0.145.0
+ARG CLAUDE_CODE_VERSION=2.1.300
+ARG CODEX_VERSION=0.162.1
 ARG GOLANGCI_LINT_VERSION=v2.3.1
 ARG GOSEC_VERSION=v2.22.8
 ARG SWAG_VERSION=v1.16.4
@@ -35,6 +35,16 @@ ARG AWS_CLI_VERSION=2.33.16
 ARG PIP_REQUESTS_VERSION=2.31.0
 ARG PIP_PYYAML_VERSION=6.0.1
 ARG PIP_PYTEST_VERSION=9.1.1
+# PDF text/image extraction + generation toolkit
+ARG PIP_PYMUPDF_VERSION=1.28.2
+ARG PIP_PYPDF_VERSION=6.19.0
+ARG PIP_REPORTLAB_VERSION=5.0.1
+ARG PIP_PILLOW_VERSION=12.3.0
+# Audio/video transcription. faster-whisper over openai-whisper — same
+# model family, but a CTranslate2 backend instead of PyTorch, which would
+# otherwise add several hundred MB to 1-2GB on its own.
+ARG PIP_FASTER_WHISPER_VERSION=1.2.1
+ARG WHISPER_MODEL_SIZE=small
 # Different Atlas CLI versions can write incompatible atlas.sum formats,
 # so this should track whatever version the project you're migrating
 # actually uses, not just whatever's newest.
@@ -42,14 +52,27 @@ ARG ATLAS_VERSION=v0.31.0
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     git make curl ca-certificates gnupg unzip ripgrep jq less procps nano \
-    python3 python3-pip python3-venv \
+    python3 python3-pip python3-venv ffmpeg \
     build-essential chromium \
     && rm -rf /var/lib/apt/lists/*
 
 RUN npm install -g @fission-ai/openspec@${OPENSPEC_VERSION} pnpm@${PNPM_VERSION}
 
 RUN pip3 install --break-system-packages --no-cache-dir \
-    requests==${PIP_REQUESTS_VERSION} pyyaml==${PIP_PYYAML_VERSION} pytest==${PIP_PYTEST_VERSION}
+    requests==${PIP_REQUESTS_VERSION} pyyaml==${PIP_PYYAML_VERSION} pytest==${PIP_PYTEST_VERSION} \
+    pymupdf==${PIP_PYMUPDF_VERSION} pypdf==${PIP_PYPDF_VERSION} reportlab==${PIP_REPORTLAB_VERSION} pillow==${PIP_PILLOW_VERSION} \
+    faster-whisper==${PIP_FASTER_WHISPER_VERSION}
+
+# Bake the model weights into the image instead of lazy-downloading at
+# first use: reproducible like everything else here, and no network
+# dependency the first time a sandbox user transcribes something. HF_HOME
+# is a fixed, non-home path (independent of the sandbox user, who doesn't
+# exist yet at this point in the build) made world-readable afterwards —
+# read-only access is all any user needs, so no chown-to-sandbox-user dance.
+ENV HF_HOME=/opt/hf-cache
+RUN mkdir -p ${HF_HOME} \
+    && python3 -c "from faster_whisper import WhisperModel; WhisperModel('${WHISPER_MODEL_SIZE}')" \
+    && chmod -R a+rX ${HF_HOME}
 
 # Go toolchain + the tools built on top of it (golangci-lint, gosec, swag),
 # installed system-wide under /usr/local/go and /go so every sandbox user can
@@ -210,11 +233,23 @@ WORKDIR /home/${SANDBOX_USER}
 # ---- agent-specific leaf stages: only the CLI itself differs ----
 
 FROM base AS claude
-RUN npm install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}
+# npm install runs as root, so node_modules ends up root-owned. Hand it to
+# the sandbox user afterwards — otherwise `claude update` (run later, as
+# the sandbox user, inside a running container) can't write its own
+# install directory and fails with permission denied. Note this only
+# affects the already-running container it's done in: a container
+# recreated from the image still starts at whatever version is pinned
+# above, so this isn't a substitute for bumping CLAUDE_CODE_VERSION when
+# you want a fresh build to ship a newer default.
+RUN npm install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} \
+    && chown -R ${SANDBOX_UID}:${SANDBOX_GID} /usr/local/lib/node_modules
 USER ${SANDBOX_USER}
 CMD ["sleep", "infinity"]
 
 FROM base AS codex
-RUN npm install -g @openai/codex@${CODEX_VERSION}
+# Same reasoning as the claude stage above — hand node_modules to the
+# sandbox user so `codex update` can write its own install directory.
+RUN npm install -g @openai/codex@${CODEX_VERSION} \
+    && chown -R ${SANDBOX_UID}:${SANDBOX_GID} /usr/local/lib/node_modules
 USER ${SANDBOX_USER}
 CMD ["sleep", "infinity"]

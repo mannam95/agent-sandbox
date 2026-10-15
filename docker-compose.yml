@@ -38,8 +38,11 @@ services:
       # commit identity only — read-only; no ~/.ssh or gh config mounted,
       # so the container physically cannot push (pushes happen on the host)
       - ${HOME}/.gitconfig:${HOME}/.gitconfig:ro
-      # openspec store registry (paths inside match the host, so it just works)
+      # openspec CLI settings (telemetry prefs etc.) — not the store registry
       - ${HOME}/.config/openspec:${HOME}/.config/openspec
+      # openspec's actual store registry lives here, not under .config
+      # (paths inside match the host, so it just works)
+      - ${HOME}/.local/share/openspec:${HOME}/.local/share/openspec
       - ${HOME}/.codex:${HOME}/.codex
 
   codex:
@@ -66,4 +69,7 @@ services:
     volumes:
       - ${HOME}/.codex:${HOME}/.codex
       - ${HOME}/.gitconfig:${HOME}/.gitconfig:ro
+      # openspec CLI settings (telemetry prefs etc.) — not the store registry
       - ${HOME}/.config/openspec:${HOME}/.config/openspec
+      # openspec's actual store registry lives here, not under .config
+      - ${HOME}/.local/share/openspec:${HOME}/.local/share/openspec
