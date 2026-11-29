@@ -21,8 +21,9 @@ radius. Mount only what the task needs.
 
 - One multi-stage `Dockerfile`, shared `base` stage + thin `claude`/`codex`
   leaf stages (only the agent CLI differs) — git, make, python3/pip (requests,
-  pyyaml, pytest, pymupdf, pypdf, reportlab, pillow, faster-whisper + a
-  baked-in "small" model for audio/video transcription), ffmpeg,
+  pyyaml, pytest, pymupdf, pypdf, reportlab, pillow, pyhanko for PDF
+  signatures, rembg for background removal, faster-whisper + baked-in
+  models for transcription and background removal), ffmpeg,
   Go + golangci-lint/gosec/swag, gcc, chromium, ripgrep, jq, openspec,
   AWS CLI, Azure CLI, kubectl, Helm, Terraform, Atlas all live once in
   `base`. Compose picks the stage via `target:`.

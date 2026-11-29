@@ -19,8 +19,8 @@ ARG TARGETARCH
 ARG GO_VERSION=1.26.5
 ARG OPENSPEC_VERSION=1.6.0
 ARG PNPM_VERSION=10.15.1
-ARG CLAUDE_CODE_VERSION=2.1.300
-ARG CODEX_VERSION=0.162.1
+ARG CLAUDE_CODE_VERSION=2.1.332
+ARG CODEX_VERSION=0.172.0
 ARG GOLANGCI_LINT_VERSION=v2.3.1
 ARG GOSEC_VERSION=v2.22.8
 ARG SWAG_VERSION=v1.16.4
@@ -40,6 +40,13 @@ ARG PIP_PYMUPDF_VERSION=1.28.2
 ARG PIP_PYPDF_VERSION=6.19.0
 ARG PIP_REPORTLAB_VERSION=5.0.1
 ARG PIP_PILLOW_VERSION=12.3.0
+# PDF digital-signature validation/signing (PKCS#7 / PAdES) — e.g. verifying
+# UIDAI-signed Aadhaar PDFs. Pulls in cryptography + pyhanko-certvalidator.
+ARG PIP_PYHANKO_VERSION=0.38.2
+# Background removal for images. The [cpu] extra is required — onnxruntime
+# is an optional extra of rembg, not a base dependency, so a plain
+# `pip install rembg` silently skips it and background removal fails.
+ARG PIP_REMBG_VERSION=2.0.88
 # Audio/video transcription. faster-whisper over openai-whisper — same
 # model family, but a CTranslate2 backend instead of PyTorch, which would
 # otherwise add several hundred MB to 1-2GB on its own.
@@ -61,6 +68,8 @@ RUN npm install -g @fission-ai/openspec@${OPENSPEC_VERSION} pnpm@${PNPM_VERSION}
 RUN pip3 install --break-system-packages --no-cache-dir \
     requests==${PIP_REQUESTS_VERSION} pyyaml==${PIP_PYYAML_VERSION} pytest==${PIP_PYTEST_VERSION} \
     pymupdf==${PIP_PYMUPDF_VERSION} pypdf==${PIP_PYPDF_VERSION} reportlab==${PIP_REPORTLAB_VERSION} pillow==${PIP_PILLOW_VERSION} \
+    pyhanko==${PIP_PYHANKO_VERSION} \
+    "rembg[cpu]==${PIP_REMBG_VERSION}" \
     faster-whisper==${PIP_FASTER_WHISPER_VERSION}
 
 # Bake the model weights into the image instead of lazy-downloading at
@@ -73,6 +82,14 @@ ENV HF_HOME=/opt/hf-cache
 RUN mkdir -p ${HF_HOME} \
     && python3 -c "from faster_whisper import WhisperModel; WhisperModel('${WHISPER_MODEL_SIZE}')" \
     && chmod -R a+rX ${HF_HOME}
+
+# Same reasoning as HF_HOME above: bake rembg's model into a fixed,
+# world-readable path instead of lazy-downloading into whichever sandbox
+# user's $REMBG_HOME at first use.
+ENV REMBG_HOME=/opt/rembg-cache
+RUN mkdir -p ${REMBG_HOME} \
+    && python3 -c "from rembg import new_session; new_session('isnet-general-use')" \
+    && chmod -R a+rX ${REMBG_HOME}
 
 # Go toolchain + the tools built on top of it (golangci-lint, gosec, swag),
 # installed system-wide under /usr/local/go and /go so every sandbox user can
@@ -241,15 +258,20 @@ FROM base AS claude
 # recreated from the image still starts at whatever version is pinned
 # above, so this isn't a substitute for bumping CLAUDE_CODE_VERSION when
 # you want a fresh build to ship a newer default.
+#
+# node_modules isn't the whole story: the `claude` launcher is a symlink
+# living in /usr/local/bin, and npm has to unlink/relink it too — chowning
+# node_modules alone still leaves the update failing on that directory.
 RUN npm install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} \
-    && chown -R ${SANDBOX_UID}:${SANDBOX_GID} /usr/local/lib/node_modules
+    && chown -R ${SANDBOX_UID}:${SANDBOX_GID} /usr/local/lib/node_modules /usr/local/bin
 USER ${SANDBOX_USER}
 CMD ["sleep", "infinity"]
 
 FROM base AS codex
-# Same reasoning as the claude stage above — hand node_modules to the
-# sandbox user so `codex update` can write its own install directory.
+# Same reasoning as the claude stage above — hand node_modules and the
+# /usr/local/bin launcher symlink to the sandbox user so `codex update`
+# can write its own install directory.
 RUN npm install -g @openai/codex@${CODEX_VERSION} \
-    && chown -R ${SANDBOX_UID}:${SANDBOX_GID} /usr/local/lib/node_modules
+    && chown -R ${SANDBOX_UID}:${SANDBOX_GID} /usr/local/lib/node_modules /usr/local/bin
 USER ${SANDBOX_USER}
 CMD ["sleep", "infinity"]
